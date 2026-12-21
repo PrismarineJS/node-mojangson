@@ -26,10 +26,9 @@ function stringify ({ value, type }) {
     const str = []
     const entries = Object.entries(value)
     for (let i = 0; i < entries.length; i++) {
-      const _type = entries[i][0]
-      let _value = stringify(entries[i][1])
-      if (_type === 'string') _value = normalizeString(_value)
-      str.push(`${_type}:${_value}`)
+      const key = normalizeKey(entries[i][0])
+      const _value = stringify(entries[i][1])
+      str.push(`${key}:${_value}`)
     }
     return `{${str.join(',')}}`
   } else if (type === 'list') {
@@ -47,9 +46,17 @@ function stringify ({ value, type }) {
 }
 
 function normalizeString (str) {
-  str = str.replace(/"/g, '\\"')
-  if (/'|{|}|\[|\]|:|;|,|\(|\)|§|=/g.test(str) || str === '') str = `"${str}"`
-  return str
+  const needsQuotes = /['{}[\]:;,()§=\\"]/.test(str) || str === ''
+  if (!needsQuotes) return str
+  const escaped = str.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  return `"${escaped}"`
+}
+
+function normalizeKey (key) {
+  const needsQuotes = /['{}[\]:;,()§=\\"\s]/.test(key) || key === ''
+  if (!needsQuotes) return key
+  const escaped = key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  return `"${escaped}"`
 }
 
 function getArrayValues ({ value: arr, type }) {
@@ -77,7 +84,7 @@ function hasMissingElements (arr) {
 const getArrayPrefix = type => type.charAt(0).toUpperCase() + ';'
 
 function getSuffix (val, type) {
-  if (type === 'double') return ((val >> 0) === val) ? 'd' : ''
+  if (type === 'double') return Number.isInteger(val) ? 'd' : ''
   return { int: '', byte: 'b', short: 's', float: 'f', long: 'l', string: '' }[type]
 }
 
@@ -98,6 +105,9 @@ function parse (text) {
     // When there are multiple parse results (ambiguous grammar),
     // prefer results with more structured types (compound, list) over strings
     const results = parserNE.results
+    if (!results.length) {
+      throw new Error('Unexpected end of input')
+    }
     if (results.length > 1) {
       // Score each result based on how "structured" it is
       const scored = results.map((r, i) => {
